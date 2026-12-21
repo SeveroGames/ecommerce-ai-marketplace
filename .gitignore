@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Environment variables
+.env
+.env.local
+.env*.local
+
+# Next.js build
+.next/
+out/
+
+# IDE & OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Keys
+*.pem
