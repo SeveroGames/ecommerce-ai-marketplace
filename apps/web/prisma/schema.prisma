@@ -1,0 +1,179 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+enum UserRole {
+  ADMIN
+  VENDOR
+  CUSTOMER
+  SUPPORT
+}
+
+enum VendorStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id           String       @id @default(uuid())
+  cognitoSub   String       @unique
+  email        String       @unique
+  fullName     String
+  role         UserRole     @default(CUSTOMER)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  vendorProfile Vendor?
+  orders        Order[]
+  reviews       Review[]
+  cartItems     CartItem[]
+  interactions  UserInteraction[]
+}
+
+model Vendor {
+  id             String       @id @default(uuid())
+  userId         String       @unique
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeName      String       @unique
+  slug           String       @unique
+  description    String?
+  status         VendorStatus @default(PENDING)
+  commissionRate Float        @default(0.10) // 10% comisión de plataforma
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  products  Product[]
+  subOrders SubOrder[]
+}
+
+model Category {
+  id       String    @id @default(uuid())
+  name     String    @unique
+  slug     String    @unique
+  products Product[]
+}
+
+model Product {
+  id           String   @id @default(uuid())
+  vendorId     String
+  vendor       Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     Category @relation(fields: [categoryId], references: [id])
+  title        String
+  slug         String   @unique
+  description  String
+  price        Decimal  @db.Decimal(10, 2)
+  stock        Int      @default(0)
+  images       String[] // URLs en Amazon S3
+  tags         String[]
+  isActive     Boolean  @default(true)
+  isApproved   Boolean  @default(true) // Moderación Admin / IA
+  // Vector embedding para búsqueda semántica y recomendaciones (384 dims para all-MiniLM-L6-v2)
+  embedding    Unsupported("vector(384)")?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  reviews       Review[]
+  cartItems     CartItem[]
+  subOrderItems SubOrderItem[]
+  interactions  UserInteraction[]
+
+  @@index([vendorId])
+  @@index([categoryId])
+}
+
+model CartItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+}
+
+// Orden principal del comprador (Parent Order)
+model Order {
+  id              String      @id @default(uuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id])
+  totalAmount     Decimal     @db.Decimal(10, 2)
+  status          OrderStatus @default(PENDING)
+  shippingAddress Json
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  subOrders SubOrder[]
+}
+
+// Sub-orden por cada vendedor (Split Order)
+model SubOrder {
+  id             String      @id @default(uuid())
+  orderId        String
+  order          Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  vendorId       String
+  vendor         Vendor      @relation(fields: [vendorId], references: [id])
+  subtotal       Decimal     @db.Decimal(10, 2)
+  commissionFee  Decimal     @db.Decimal(10, 2)
+  status         OrderStatus @default(PENDING)
+  trackingNumber String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  items SubOrderItem[]
+}
+
+model SubOrderItem {
+  id        String   @id @default(uuid())
+  subOrderId String
+  subOrder   SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int
+  unitPrice Decimal  @db.Decimal(10, 2)
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  rating    Int      // 1 a 5
+  comment   String
+  aiSummary String?  // Resumen/sentimiento opcional de Bedrock
+  createdAt DateTime @default(now())
+}
+
+// Historial para el motor de recomendaciones híbrido
+model UserInteraction {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  action    String   // "VIEW", "ADD_TO_CART", "PURCHASE", "SEARCH_CLICK"
+  weight    Float    @default(1.0)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
