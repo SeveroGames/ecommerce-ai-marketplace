@@ -1,69 +1,198 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useState } from "react";
+import { Search, ShoppingCart, Sparkles, PackageCheck } from "lucide-react";
+import { useCart } from "@/components/CartContext";
+
+interface Product {
+  id: string;
+  title: string;
+  description: string;
+  price: string;
+  stock: number;
+  images: string[];
+  tags: string[];
+  vendor: { storeName: string };
+  category: { name: string };
+}
+
+export default function HomePage() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [addedId, setAddedId] = useState<string | null>(null);
+  const { addItem } = useCart();
+
+  const fetchProducts = async (search = "") => {
+    setLoading(true);
+    const res = await fetch(
+      `/api/products${search ? `?q=${encodeURIComponent(search)}` : ""}`
+    );
+    const data = await res.json();
+    setProducts(data.products ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    fetchProducts(query);
+  };
+
+  const handleAdd = (product: Product) => {
+    addItem({
+      productId: product.id,
+      title: product.title,
+      price: Number(product.price),
+      image: product.images[0],
+      vendorName: product.vendor.storeName,
+    });
+    setAddedId(product.id);
+    setTimeout(() => setAddedId(null), 1200);
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <div className="space-y-10">
+      {/* Hero Banner */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-8 text-white shadow-xl sm:p-12">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-amber-400/15 blur-3xl" />
+        <div className="relative max-w-2xl space-y-5">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-3.5 py-1 text-xs font-medium text-amber-300">
+            <Sparkles className="h-3.5 w-3.5" />
+            Potenciado con Amazon Bedrock • RDS PostgreSQL • EC2
+          </div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-5xl sm:leading-tight">
+            Encuentra todo para tu setup con{" "}
+            <span className="text-amber-400">IA inteligente</span>
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="text-sm leading-relaxed text-slate-300 sm:text-base">
+            Marketplace multi-vendedor con órdenes divididas automáticas,
+            catálogo en tiempo real y recomendaciones personalizadas.
           </p>
+          <form onSubmit={handleSearch} className="flex flex-col gap-2.5 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar teclados, lámparas, audífonos..."
+                className="w-full rounded-xl bg-white py-3 pl-10 pr-4 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-sm outline-none ring-1 ring-slate-200 focus:ring-2 focus:ring-amber-400"
+              />
+            </div>
+            <button
+              type="submit"
+              className="rounded-xl bg-amber-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-sm transition hover:bg-amber-300 active:scale-[0.98]"
+            >
+              Buscar
+            </button>
+          </form>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </section>
+
+      {/* Grid de Productos */}
+      <section className="space-y-5">
+        <div className="flex items-end justify-between">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900">
+              Catálogo Destacado
+            </h2>
+            <p className="text-sm text-slate-500">
+              Productos verificados de tiendas aprobadas
+            </p>
+          </div>
+          {!loading && (
+            <span className="rounded-full bg-slate-200/70 px-3 py-1 text-xs font-semibold text-slate-700">
+              {products.length} resultado{products.length !== 1 ? "s" : ""}
+            </span>
+          )}
         </div>
-      </main>
+
+        {loading ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div
+                key={i}
+                className="h-80 animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
+              >
+                <div className="h-44 rounded-xl bg-slate-200" />
+                <div className="mt-4 h-4 w-3/4 rounded bg-slate-200" />
+                <div className="mt-2 h-3 w-1/2 rounded bg-slate-100" />
+              </div>
+            ))}
+          </div>
+        ) : products.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+            <p className="text-sm font-medium text-slate-600">
+              No se encontraron productos para tu búsqueda.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {products.map((product) => (
+              <article
+                key={product.id}
+                className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg"
+              >
+                <div className="relative overflow-hidden bg-slate-100">
+                  <img
+                    src={product.images[0]}
+                    alt={product.title}
+                    className="h-52 w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
+                  <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 shadow-sm backdrop-blur-sm">
+                    {product.category.name}
+                  </span>
+                </div>
+
+                <div className="flex flex-1 flex-col p-5">
+                  <p className="text-xs font-semibold text-indigo-600">
+                    {product.vendor.storeName}
+                  </p>
+                  <h3 className="mt-1 line-clamp-2 text-base font-bold leading-snug text-slate-900">
+                    {product.title}
+                  </h3>
+                  <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-500">
+                    {product.description}
+                  </p>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
+                    <div>
+                      <span className="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                        Precio
+                      </span>
+                      <span className="text-xl font-extrabold text-slate-900">
+                        ${Number(product.price).toFixed(2)}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => handleAdd(product)}
+                      className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-sm transition active:scale-95 ${
+                        addedId === product.id
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-900 text-white hover:bg-slate-800"
+                      }`}
+                    >
+                      {addedId === product.id ? (
+                        <>
+                          <PackageCheck className="h-3.5 w-3.5" /> Añadido
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingCart className="h-3.5 w-3.5" /> Añadir
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
