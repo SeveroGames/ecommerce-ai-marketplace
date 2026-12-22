@@ -23,28 +23,94 @@ enum VendorStatus {
 }
 
 enum OrderStatus {
+  PAGADO
+  PREPARANDO
+  ENVIADO
+  EN_CAMINO
+  ENTREGADO
+  CANCELADO
+}
+
+enum AccountStatus {
   PENDING
-  PAID
-  PROCESSING
-  SHIPPED
-  DELIVERED
-  CANCELLED
+  APPROVED
+  REJECTED
+}
+
+enum TicketCategory {
+  DOUBT
+  CLAIM
+  REFUND
+  ACCOUNT_RECOVERY
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
 }
 
 model User {
-  id           String       @id @default(uuid())
-  cognitoSub   String       @unique
-  email        String       @unique
-  fullName     String
-  role         UserRole     @default(CUSTOMER)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id             String          @id @default(uuid())
+  cognitoSub     String          @unique
+  email          String          @unique
+  passwordHash   String?
+  fullName       String
+  role           UserRole        @default(CUSTOMER)
+  accountStatus  AccountStatus   @default(APPROVED)
+  supportTickets SupportTicket[]
+  addresses Address[]
+  events UserEvent[]
+
+  // Dirección de entrega
+  shippingFullName String?
+  shippingCountry  String?
+  shippingCity     String?
+  shippingAddress1 String?
+  shippingAddress2 String?
+
+  // Dirección de facturación
+  billingFullName  String?
+  billingCedula    String?
+  billingCountry   String?
+  billingCity      String?
+  billingAddress1  String?
+  billingAddress2  String?
+
+  // Método de pago
+  paymentMethod    String? // "CARD" | "BANK_TRANSFER"
+  cardType         String? // "DEBIT" | "CREDIT"
+  cardHolder       String?
+  cardLast4        String?
+  cardExpiry       String?
+  bankName         String?
+  bankAccountType  String? // "AHORROS" | "CORRIENTE"
+  bankAccountLast4 String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   vendorProfile Vendor?
   orders        Order[]
   reviews       Review[]
   cartItems     CartItem[]
   interactions  UserInteraction[]
+}
+
+model Address {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label      String   @default("Casa") // Ej: Casa, Oficina, Trabajo
+  fullName   String
+  country    String   @default("Ecuador")
+  province   String
+  city       String
+  address1   String
+  address2   String?
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 model Vendor {
@@ -71,29 +137,30 @@ model Category {
 }
 
 model Product {
-  id           String   @id @default(uuid())
+  id           String                       @id @default(uuid())
   vendorId     String
-  vendor       Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vendor       Vendor                       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   categoryId   String
-  category     Category @relation(fields: [categoryId], references: [id])
+  category     Category                     @relation(fields: [categoryId], references: [id])
   title        String
-  slug         String   @unique
+  slug         String                       @unique
   description  String
-  price        Decimal  @db.Decimal(10, 2)
-  stock        Int      @default(0)
+  price        Decimal                      @db.Decimal(10, 2)
+  stock        Int                          @default(0)
   images       String[] // URLs en Amazon S3
   tags         String[]
-  isActive     Boolean  @default(true)
-  isApproved   Boolean  @default(true) // Moderación Admin / IA
+  isActive     Boolean                      @default(true)
+  isApproved   Boolean                      @default(true) // Moderación Admin / IA
   // Vector embedding para búsqueda semántica y recomendaciones (384 dims para all-MiniLM-L6-v2)
   embedding    Unsupported("vector(384)")?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime                     @default(now())
+  updatedAt    DateTime                     @updatedAt
 
   reviews       Review[]
   cartItems     CartItem[]
   subOrderItems SubOrderItem[]
   interactions  UserInteraction[]
+  events UserEvent[]
 
   @@index([vendorId])
   @@index([categoryId])
@@ -114,10 +181,12 @@ model CartItem {
 // Orden principal del comprador (Parent Order)
 model Order {
   id              String      @id @default(uuid())
+  orderNumber     String      @unique @default(cuid())
+  trackingCode    String      @unique @default(cuid())
   userId          String
   user            User        @relation(fields: [userId], references: [id])
   totalAmount     Decimal     @db.Decimal(10, 2)
-  status          OrderStatus @default(PENDING)
+  status          OrderStatus @default(PAGADO)
   shippingAddress Json
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -134,7 +203,7 @@ model SubOrder {
   vendor         Vendor      @relation(fields: [vendorId], references: [id])
   subtotal       Decimal     @db.Decimal(10, 2)
   commissionFee  Decimal     @db.Decimal(10, 2)
-  status         OrderStatus @default(PENDING)
+  status         OrderStatus @default(PAGADO)
   trackingNumber String?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
@@ -143,13 +212,13 @@ model SubOrder {
 }
 
 model SubOrderItem {
-  id        String   @id @default(uuid())
+  id         String   @id @default(uuid())
   subOrderId String
   subOrder   SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
-  productId String
-  product   Product  @relation(fields: [productId], references: [id])
-  quantity  Int
-  unitPrice Decimal  @db.Decimal(10, 2)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id])
+  quantity   Int
+  unitPrice  Decimal  @db.Decimal(10, 2)
 }
 
 model Review {
@@ -176,4 +245,32 @@ model UserInteraction {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+model SupportTicket {
+  id        String         @id @default(uuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id])
+  category  TicketCategory
+  subject   String
+  message   String
+  status    TicketStatus   @default(OPEN)
+  reply     String?
+  handledBy String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+}
+
+model UserEvent {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // "SEARCH" | "VIEW_PRODUCT" | "ADD_TO_CART"
+  query     String?  // Texto buscado cuando type = "SEARCH"
+  productId String?  // Producto cliqueado cuando type = "VIEW_PRODUCT"
+  product   Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([type, createdAt])
 }

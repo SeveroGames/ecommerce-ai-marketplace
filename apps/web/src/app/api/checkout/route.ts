@@ -86,14 +86,14 @@ export async function POST(req: NextRequest) {
         data: {
           userId: user.id,
           totalAmount,
-          status: "PAID",
+          status: "PAGADO",
           shippingAddress,
           subOrders: {
             create: Array.from(byVendor.entries()).map(([vendorId, data]) => ({
               vendorId,
               subtotal: data.subtotal,
               commissionFee: Number((data.subtotal * data.commissionRate).toFixed(2)),
-              status: "PROCESSING",
+              status: "PAGADO",
               items: {
                 create: data.items,
               },

@@ -1,13 +1,71 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { ShoppingCart, Store, Shield, Headphones, Sparkles } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  ShoppingCart,
+  Store,
+  Shield,
+  Headphones,
+  Sparkles,
+  LogIn,
+  LogOut,
+  UserCircle2,
+  LayoutDashboard,
+  User,
+} from "lucide-react";
 import { useCart } from "./CartContext";
+
+interface AuthUser {
+  userId: string;
+  email: string;
+  fullName: string;
+  role: "ADMIN" | "VENDOR" | "CUSTOMER" | "SUPPORT";
+}
+
+function getMainDashboard(role: AuthUser["role"]) {
+  if (role === "ADMIN") return "/dashboard/admin";
+  if (role === "VENDOR") return "/dashboard/vendor";
+  if (role === "SUPPORT") return "/dashboard/support";
+  if (role === "CUSTOMER") return "/dashboard/customer";
+  return null;
+}
 
 export function Navbar() {
   const { totalItems } = useCart();
   const pathname = usePathname();
+  const router = useRouter();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (active) {
+          setUser(data.user ?? null);
+          setLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setUser(null);
+          setLoaded(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+    router.push("/login");
+    router.refresh();
+  };
 
   const navLink = (href: string, label: string, Icon: React.ElementType) => {
     const active = pathname.startsWith(href);
@@ -25,6 +83,8 @@ export function Navbar() {
       </Link>
     );
   };
+
+  const mainDashboard = user ? getMainDashboard(user.role) : null;
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/95 text-white backdrop-blur-md">
@@ -45,9 +105,43 @@ export function Navbar() {
         </Link>
 
         <nav className="flex items-center gap-1 sm:gap-2">
-          {navLink("/dashboard/vendor", "Vendedor", Store)}
-          {navLink("/dashboard/admin", "Admin", Shield)}
-          {navLink("/dashboard/support", "Soporte", Headphones)}
+          {loaded && user ? (
+            <>
+              <span className="hidden rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-amber-300 md:inline">
+                {user.fullName}
+              </span>
+
+              {mainDashboard &&
+                navLink(mainDashboard, "Dashboard Principal", LayoutDashboard)}
+
+              {/* Solo ADMIN puede saltar a los otros dashboards */}
+              {user.role === "ADMIN" && (
+                <>
+                  {navLink("/dashboard/vendor", "Vendedor", Store)}
+                  {navLink("/dashboard/support", "Soporte", Headphones)}
+                  {navLink("/dashboard/customer", "Cliente", User)}
+                </>
+              )}
+
+              {navLink("/profile", "Perfil", UserCircle2)}
+
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-1.5 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-sm font-medium text-red-300 transition hover:bg-red-500/20 hover:text-red-200"
+              >
+                <LogOut className="h-4 w-4" />
+                <span className="hidden sm:inline">Salir</span>
+              </button>
+            </>
+          ) : (
+            <>
+              {navLink("/dashboard/vendor", "Vendedor", Store)}
+              {navLink("/dashboard/support", "Soporte", Headphones)}
+              {navLink("/dashboard/admin", "Admin", Shield)}
+              {navLink("/login", "Ingresar", LogIn)}
+            </>
+          )}
+
           <Link
             href="/cart"
             className="ml-2 flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-1.5 text-sm font-semibold text-slate-950 shadow-sm transition hover:bg-amber-300 active:scale-[0.98]"

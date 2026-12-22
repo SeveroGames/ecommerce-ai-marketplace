@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/components/CartContext";
+import { UiFeedbackProvider } from "@/components/UiFeedbackProvider";
 import { Navbar } from "@/components/Navbar";
 import { AiShoppingAssistant } from "@/components/AiShoppingAssistant";
 
@@ -28,13 +30,21 @@ export default function RootLayout({
         suppressHydrationWarning
         className="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased selection:bg-amber-200 selection:text-slate-900"
       >
-        <CartProvider>
-          <Navbar />
-          <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-            {children}
-          </main>
-          <AiShoppingAssistant />
-        </CartProvider>
+        <UiFeedbackProvider>
+          <CartProvider>
+            <Suspense
+              fallback={
+                <header className="sticky top-0 z-50 h-14 border-b border-slate-800/80 bg-slate-950/95" />
+              }
+            >
+              <Navbar />
+            </Suspense>
+            <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+              {children}
+            </main>
+            <AiShoppingAssistant />
+          </CartProvider>
+        </UiFeedbackProvider>
       </body>
     </html>
   );

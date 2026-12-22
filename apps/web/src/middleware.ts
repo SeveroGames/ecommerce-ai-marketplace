@@ -1,53 +1,72 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-export function middleware(request: NextRequest) {
-    const { pathname } = request.nextUrl;
+function getRoleFromPath(pathname: string) {
+  if (pathname.startsWith("/dashboard/vendor")) return "VENDOR";
+  if (pathname.startsWith("/dashboard/support")) return "SUPPORT";
+  if (pathname.startsWith("/dashboard/admin")) return "ADMIN";
+  return "CUSTOMER";
+}
 
-  // Solo protegemos las rutas del dashboard
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
   if (!pathname.startsWith("/dashboard")) {
     return NextResponse.next();
   }
 
-  // Token JWT guardado en cookie al iniciar sesión
+  const requiredRole = getRoleFromPath(pathname);
   const idToken = request.cookies.get("id_token")?.value;
+
   if (!idToken) {
     const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("role", requiredRole);
     loginUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
   try {
-    // Decodificar payload JWT para leer cognito:groups (la firma se valida también en el backend/API)
     const payloadBase64 = idToken.split(".")[1];
     const payload = JSON.parse(
       Buffer.from(payloadBase64, "base64").toString("utf-8")
     );
     const groups: string[] = payload["cognito:groups"] ?? [];
 
-    if (pathname.startsWith("/dashboard/admin") && !groups.includes("ADMIN")) {
-      return NextResponse.redirect(new URL("/unauthorized", request.url));
+    if (requiredRole === "ADMIN" && !groups.includes("ADMIN")) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("role", "ADMIN");
+      loginUrl.searchParams.set("redirect", pathname);
+      return NextResponse.redirect(loginUrl);
     }
 
     if (
-      pathname.startsWith("/dashboard/vendor") &&
+      requiredRole === "VENDOR" &&
       !groups.includes("VENDOR") &&
       !groups.includes("ADMIN")
     ) {
-      return NextResponse.redirect(new URL("/unauthorized", request.url));
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("role", "VENDOR");
+      loginUrl.searchParams.set("redirect", pathname);
+      return NextResponse.redirect(loginUrl);
     }
 
     if (
-      pathname.startsWith("/dashboard/support") &&
+      requiredRole === "SUPPORT" &&
       !groups.includes("SUPPORT") &&
       !groups.includes("ADMIN")
     ) {
-      return NextResponse.redirect(new URL("/unauthorized", request.url));
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("role", "SUPPORT");
+      loginUrl.searchParams.set("redirect", pathname);
+      return NextResponse.redirect(loginUrl);
     }
 
     return NextResponse.next();
   } catch {
-    return NextResponse.redirect(new URL("/login", request.url));
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("role", requiredRole);
+    loginUrl.searchParams.set("redirect", pathname);
+    return NextResponse.redirect(loginUrl);
   }
 }
 

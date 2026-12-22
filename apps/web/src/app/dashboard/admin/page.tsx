@@ -1,17 +1,24 @@
+import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
-import { Users, Store, Package, DollarSign } from "lucide-react";
+import { requireRole } from "@/lib/session";
+import { Users, Store, Package, DollarSign, Clock } from "lucide-react";
+import { AdminUsersPanel } from "@/components/AdminUsersPanel";
 
-export default async function AdminDashboard() {
-  const [usersCount, vendorsCount, productsCount, orders] = await Promise.all([
-    prisma.user.count(),
-    prisma.vendor.count(),
-    prisma.product.count(),
-    prisma.order.findMany({
-      include: { user: true, subOrders: true },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-    }),
-  ]);
+async function AdminContent() {
+  await requireRole(["ADMIN"], "ADMIN", "/dashboard/admin");
+
+  // Consultas secuenciales para no saturar el pool de conexiones de Amazon RDS
+  const usersCount = await prisma.user.count();
+  const pendingCount = await prisma.user.count({
+    where: { accountStatus: "PENDING" },
+  });
+  const vendorsCount = await prisma.vendor.count();
+  const productsCount = await prisma.product.count();
+  const orders = await prisma.order.findMany({
+    include: { user: true, subOrders: true },
+    orderBy: { createdAt: "desc" },
+    take: 15,
+  });
 
   const gmv = orders.reduce((sum, o) => sum + Number(o.totalAmount), 0);
 
@@ -23,16 +30,22 @@ export default async function AdminDashboard() {
       color: "text-blue-600 bg-blue-50",
     },
     {
-      label: "Vendedores Activos",
+      label: "Solicitudes Pendientes",
+      value: pendingCount,
+      icon: Clock,
+      color: "text-amber-600 bg-amber-50",
+    },
+    {
+      label: "Vendedores",
       value: vendorsCount,
       icon: Store,
       color: "text-indigo-600 bg-indigo-50",
     },
     {
-      label: "Productos en Catálogo",
+      label: "Productos",
       value: productsCount,
       icon: Package,
-      color: "text-amber-600 bg-amber-50",
+      color: "text-slate-700 bg-slate-100",
     },
     {
       label: "GMV Reciente",
@@ -49,39 +62,44 @@ export default async function AdminDashboard() {
           Panel de Administración
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Métricas globales de la plataforma, vendedores y órdenes recientes.
+          Control global de usuarios, contraseñas, solicitudes pendientes y órdenes.
         </p>
       </div>
 
       {/* KPIs */}
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {stats.map((s) => {
           const Icon = s.icon;
           return (
             <div
               key={s.label}
-              className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
+              className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm"
             >
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   {s.label}
                 </p>
-                <p className="mt-2 text-3xl font-extrabold text-slate-900">
+                <p className="mt-1.5 text-2xl font-extrabold text-slate-900">
                   {s.value}
                 </p>
               </div>
-              <div className={`rounded-xl p-3 ${s.color}`}>
-                <Icon className="h-6 w-6" />
+              <div className={`rounded-xl p-2.5 ${s.color}`}>
+                <Icon className="h-5 w-5" />
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Tabla de Órdenes */}
+      {/* Solicitudes pendientes + Crear/Editar usuarios + Cambiar contraseñas */}
+      <AdminUsersPanel />
+
+      {/* Últimas órdenes globales */}
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         <div className="border-b border-slate-100 px-6 py-4">
-          <h2 className="text-lg font-bold text-slate-900">Últimas Órdenes</h2>
+          <h2 className="text-lg font-bold text-slate-900">
+            Últimas Órdenes Globales
+          </h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -106,10 +124,7 @@ export default async function AdminDashboard() {
                 </tr>
               ) : (
                 orders.map((o) => (
-                  <tr
-                    key={o.id}
-                    className="transition hover:bg-slate-50/80"
-                  >
+                  <tr key={o.id} className="transition hover:bg-slate-50/80">
                     <td className="px-6 py-4 font-mono text-xs font-semibold text-slate-700">
                       #{o.id.slice(0, 8)}
                     </td>
@@ -135,5 +150,24 @@ export default async function AdminDashboard() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function AdminDashboard() {
+  return (
+    <Suspense
+      fallback={
+        <div className="animate-pulse space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-24 rounded-2xl bg-slate-200" />
+            ))}
+          </div>
+          <div className="h-80 rounded-2xl bg-slate-200" />
+        </div>
+      }
+    >
+      <AdminContent />
+    </Suspense>
   );
 }

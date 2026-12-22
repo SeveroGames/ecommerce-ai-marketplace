@@ -6,8 +6,10 @@ applications:
         preBuild:
           commands:
             - npm ci
+            - npx prisma generate
         build:
           commands:
+            - env | grep -e DATABASE_URL -e NEXT_PUBLIC_ -e AWS_ >> .env.production || true
             - npm run build
       artifacts:
         baseDirectory: .next
@@ -15,5 +17,5 @@ applications:
           - '**/*'
       cache:
         paths:
-          - node_modules/**/*
           - .next/cache/**/*
+          - node_modules/**/*
