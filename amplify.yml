@@ -9,7 +9,7 @@ applications:
             - npx prisma generate
         build:
           commands:
-            - env | grep -e DATABASE_URL -e NEXT_PUBLIC_ -e AWS_ >> .env.production || true
+            - env | grep -E '^(DATABASE_URL|JWT_SECRET|BEDROCK_MODEL_ID|ML_SERVICE_URL|AWS_|NEXT_PUBLIC_)' >> .env.production || true
             - npm run build
       artifacts:
         baseDirectory: .next
